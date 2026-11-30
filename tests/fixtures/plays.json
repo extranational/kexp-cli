@@ -1,0 +1,81 @@
+{
+  "next": "https://api.kexp.org/v2/plays/?limit=40&offset=40",
+  "previous": null,
+  "results": [
+    {
+      "id": 3738623,
+      "uri": "https://api.kexp.org/v2/plays/3738623/",
+      "airdate": "2026-11-29T18:50:12-08:00",
+      "show": 68452,
+      "show_uri": "https://api.kexp.org/v2/shows/68452/",
+      "image_uri": "",
+      "thumbnail_uri": "",
+      "song": "Give It Up",
+      "track_id": null,
+      "recording_id": "03253cd5-78a6-44f7-9a13-ef4be43ecd65",
+      "artist": "The Impossibles",
+      "artist_ids": [
+        "3b27c8a0-091c-4eb7-97bb-92be2f8b2533"
+      ],
+      "album": "Hot Pepper",
+      "release_id": null,
+      "release_group_id": "7a1ffc75-8d85-47ec-86ed-509eec7d611a",
+      "labels": [
+        "Philips"
+      ],
+      "label_ids": [
+        "6d38d6d2-bea8-46cf-b48e-a6195fd85f12"
+      ],
+      "release_date": "1975-01-01",
+      "rotation_status": null,
+      "is_local": false,
+      "is_request": false,
+      "is_live": false,
+      "comment": "Thai band The Impossibles added \"Give It Up\" to their 1975 album Hot Pepper.",
+      "location": 1,
+      "location_name": "Default",
+      "play_type": "trackplay"
+    },
+    {
+      "id": 3738624,
+      "uri": "https://api.kexp.org/v2/plays/3738624/",
+      "airdate": "2026-11-29T18:53:39-08:00",
+      "show": 68452,
+      "show_uri": "https://api.kexp.org/v2/shows/68452/",
+      "image_uri": "",
+      "thumbnail_uri": "",
+      "song": "We Must Be In Love",
+      "track_id": null,
+      "recording_id": null,
+      "artist": "Impressions",
+      "artist_ids": [],
+      "album": null,
+      "release_id": null,
+      "release_group_id": null,
+      "labels": [],
+      "label_ids": [],
+      "release_date": null,
+      "rotation_status": null,
+      "is_local": false,
+      "is_request": false,
+      "is_live": false,
+      "comment": null,
+      "location": 1,
+      "location_name": "Default",
+      "play_type": "trackplay"
+    },
+    {
+      "id": 3738621,
+      "uri": "https://api.kexp.org/v2/plays/3738621/",
+      "airdate": "2026-11-29T18:43:56-08:00",
+      "show": 68452,
+      "show_uri": "https://api.kexp.org/v2/shows/68452/",
+      "image_uri": "",
+      "thumbnail_uri": "",
+      "comment": "",
+      "location": 1,
+      "location_name": "Default",
+      "play_type": "airbreak"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "id": 68452,
+  "uri": "https://api.kexp.org/v2/shows/68452/",
+  "program": 21,
+  "program_uri": "https://api.kexp.org/v2/programs/21/",
+  "hosts": [
+    86
+  ],
+  "host_uris": [
+    "https://api.kexp.org/v2/hosts/86/"
+  ],
+  "program_name": "Sunday Soul",
+  "program_tags": "Rock,Eclectic,Variety Mix",
+  "host_names": [
+    "Supreme La Rock"
+  ],
+  "tagline": "Happy Sundays with La Rock! Bringing the world together through the power of music. Building community, not walls! You can reach us at dj@kexp.org or text 206-903-5397; we'd love to hear from you.",
+  "image_uri": "https://www.kexp.org/media/filer_public/22/8e/228e699f-73fc-4f4d-b6fa-c2aa0c1113d2/supremelarock_800x800.jpg",
+  "program_image_uri": "https://www.kexp.org/media/filer_public/33/d0/33d077ba-6e84-48d4-8812-c34813185086/sundaysoul-800x800.jpg",
+  "start_time": "2026-11-29T18:00:21-08:00",
+  "location": 1,
+  "location_name": "Default"
+}
