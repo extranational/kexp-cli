@@ -73,7 +73,7 @@ There are 10 bands, at 31, 62, 125, 250, 500 Hz and 1k, 2k, 4k, 8k, 16k Hz. The 
 | `vocal`   | 0  | 0  | 0   | -2  | 0   | 2  | 3  | 3  | 1  | 0   |
 | `treble`  | 0  | 0  | 0   | 0   | 0   | 0  | 1  | 2  | 4  | 4   |
 
-The stream is already near full volume, so boosting would distort it. To prevent that, the whole signal is first turned down by the curve's biggest boost, and then a limiter catches any peaks that are left. As a result, presets with large boosts play quieter overall than `flat`.
+The stream is already near full volume, so boosting would distort it. To prevent that, the whole signal is first turned down by half of the curve's biggest boost, and then a limiter pulls down any peaks that would still distort. With the `default` preset, that plays slightly louder than `flat`.
 
 ## Development
 

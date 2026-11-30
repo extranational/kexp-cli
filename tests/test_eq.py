@@ -1,7 +1,7 @@
 import pytest
 
 from kexp_cli.eq import (
-    BANDS_HZ, DEFAULT_PRESET, PRESETS, EqError, build_filter, parse_eq, peak_db, response_db,
+    BANDS_HZ, DEFAULT_PRESET, PARTIAL_CUT, PRESETS, EqError, build_filter, parse_eq, peak_db, response_db,
 )
 
 
@@ -91,11 +91,15 @@ def test_filter_chain_order_and_bands():
     assert len(parts) == 3  # zero-gain bands are left out
 
 
-def test_headroom_covers_the_peak():
+def test_cut_is_half_the_peak():
+    # A full cut (the whole peak boost) was too quiet, so the signal is turned
+    # down by half of it and the limiter handles what is left.
+    assert PARTIAL_CUT == 0.5
     f = build_filter(PRESETS["default"])
-    headroom = float(f.split(",")[0].removeprefix("volume=-").removesuffix("dB"))
-    assert headroom >= peak_db(PRESETS["default"])
-    assert headroom - peak_db(PRESETS["default"]) < 0.11
+    cut = float(f.split(",")[0].removeprefix("volume=-").removesuffix("dB"))
+    half = peak_db(PRESETS["default"]) / 2
+    assert half <= cut < half + 0.11
+    assert cut == 7.1
 
 
 def test_all_cuts_have_no_volume_stage():
@@ -105,6 +109,6 @@ def test_all_cuts_have_no_volume_stage():
 
 
 def test_limiter_does_not_auto_level():
-    # alimiter's default level=1 would normalise loudness back up and undo the
-    # headroom, so it must be turned off.
+    # alimiter's default level=1 would also raise quiet passages, so it must
+    # be turned off.
     assert build_filter(PRESETS["default"]).endswith("alimiter=level=0")

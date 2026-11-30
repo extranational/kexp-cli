@@ -11,6 +11,9 @@ MIN_GAIN_DB = -20.0
 MAX_GAIN_DB = 20.0
 # KEXP's AAC streams are 44.1 kHz. Only used to work out headroom.
 SAMPLE_RATE = 44100
+# Share of the curve's peak boost to turn the signal down by before the EQ.
+# 1.0 never clips but is too quiet; 0 is loud but leans hard on the limiter.
+PARTIAL_CUT = 0.5
 
 Gains = tuple[float, ...]  # one gain in dB per band in BANDS_HZ
 
@@ -87,19 +90,20 @@ def peak_db(gains: Gains, rate: int = SAMPLE_RATE) -> float:
 def build_filter(gains: Gains) -> str | None:
     """ffmpeg `-af` chain for these gains, or None when the curve is flat.
 
-    Live radio is mastered close to full scale, so any boost would clip. The
-    chain first turns the whole signal down by the curve's peak boost, then
-    applies the bands, then runs a limiter to catch any peaks that remain.
+    Live radio is mastered close to full scale, so boosts would clip. The
+    signal is first turned down by part of the curve's peak boost (see
+    PARTIAL_CUT), then the bands are applied, then a limiter pulls peaks
+    that would still go past full scale back down instead of letting them clip.
     """
     if not any(gains):
         return None
     parts = []
-    headroom = math.ceil(peak_db(gains) * 10) / 10
-    if headroom > 0:
-        parts.append(f"volume=-{headroom:g}dB")
+    cut = math.ceil(peak_db(gains) * PARTIAL_CUT * 10) / 10
+    if cut > 0:
+        parts.append(f"volume=-{cut:g}dB")
     parts += [
         f"equalizer=f={c}:t=o:w=1:g={g:g}" for c, g in zip(BANDS_HZ, gains) if g
     ]
-    # level=0: alimiter's auto-level would push loudness back up and undo the headroom.
+    # level=0: alimiter's auto-level would also raise quiet passages.
     parts.append("alimiter=level=0")
     return ",".join(parts)
