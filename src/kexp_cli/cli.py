@@ -220,6 +220,9 @@ def stream_archive(args: argparse.Namespace) -> int:
     except ArchiveUnavailable:
         _say("That show is no longer in the archive.")
         return 1
+    except NowPlayingError as e:  # the stream lookup at start failed
+        print(f"kexp: can't reach KEXP ({e})", file=sys.stderr)
+        return 1
     except KeyboardInterrupt:
         pass
     finally:

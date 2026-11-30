@@ -480,3 +480,14 @@ def test_run_stops_when_until_true():
     run(player, Tracker(get_play=Seq(None), get_show=Seq(SHOW)), out=lambda l: None,
         sleep=lambda s: None, until=lambda: player.checks >= 3)
     assert player.checks == 3
+
+
+def test_stream_archive_lookup_fails_at_start(archive_env, monkeypatch, capsys):
+    def down(self):
+        raise NowPlayingError("timed out")
+
+    monkeypatch.setattr(FakeArchivePlayer, "start", down)
+    monkeypatch.setattr(cli, "run", lambda *a, **k: pytest.fail("should not run"))
+    assert main(["--stream-archive", "--show", "la rock"]) == 1
+    assert "kexp: can't reach KEXP (timed out)" in capsys.readouterr().err
+    assert archive_env[0].stopped
