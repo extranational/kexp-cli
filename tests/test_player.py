@@ -233,3 +233,174 @@ def test_find_ffplay_missing_raises(monkeypatch):
 def test_find_ffplay_returns_path(monkeypatch):
     monkeypatch.setattr(player_mod.shutil, "which", lambda name: r"C:\bin\ffplay.exe")
     assert find_ffplay() == r"C:\bin\ffplay.exe"
+
+
+# --- archive ------------------------------------------------------------------
+
+from datetime import datetime, timedelta, timezone  # noqa: E402
+
+from kexp_cli.archive import StreamLocation  # noqa: E402
+from kexp_cli.nowplaying import NowPlayingError  # noqa: E402
+from kexp_cli.player import ArchivePlayer, ArchiveUnavailable  # noqa: E402
+
+PST = timezone(timedelta(hours=-8))
+START = datetime(2026, 11, 29, 18, 0, 21, tzinfo=PST)
+END = START + timedelta(hours=3)
+A = StreamLocation("https://x/a.mp3", 614.0)
+B = StreamLocation("https://x/b.mp3", 10.0)
+
+
+def seek(argv):
+    return argv[argv.index("-ss") + 1]
+
+
+def test_build_command_seeks_before_url():
+    argv = build_command("ffplay", URL, 70, start_at=614.0)
+    assert argv[-3:] == ["-ss", "614", URL]
+
+
+def test_build_command_without_seek_unchanged():
+    assert "-ss" not in build_command("ffplay", URL, 70)
+
+
+class Locate:
+    """Fake stream lookup: returns (or raises) successive values, records calls."""
+
+    def __init__(self, *values):
+        self.values = list(values)
+        self.calls = []
+
+    def __call__(self, when):
+        self.calls.append(when)
+        v = self.values[min(len(self.calls), len(self.values)) - 1]
+        if isinstance(v, Exception):
+            raise v
+        return v
+
+
+def make_archive(*locations):
+    popen, clock, locate = FakePopen(), Clock(), Locate(*locations)
+    p = ArchivePlayer(START, END, locate, volume=50, ffplay="ffplay",
+                      audio_filter="volume=-3dB", popen=popen, clock=clock)
+    return p, popen, clock, locate
+
+
+def die(popen):
+    popen.procs[-1].code = 1
+
+
+def test_archive_start_seeks_to_offset():
+    p, popen, _, locate = make_archive(A)
+    p.start()
+    argv = popen.calls[0][0]
+    assert locate.calls == [START]
+    assert argv[-1] == A.url and seek(argv) == "614"
+    assert vol(argv) == "50" and "volume=-3dB" in argv
+
+
+def test_archive_start_unavailable_raises():
+    p, popen, _, _ = make_archive(None)
+    with pytest.raises(ArchiveUnavailable):
+        p.start()
+    assert popen.calls == []
+
+
+def test_position_advances_with_clock():
+    p, _, clock, _ = make_archive(A)
+    p.start()
+    clock.t = 100
+    assert p.position() == START + timedelta(seconds=100)
+
+
+def test_exit_relocates_at_position():
+    p, popen, clock, locate = make_archive(A, B)
+    p.start()
+    clock.t = 3000
+    die(popen)
+    p.check()  # notices the exit
+    clock.t = 3000 + player_mod.INITIAL_BACKOFF
+    p.check()
+    assert locate.calls[-1] == START + timedelta(seconds=3000)
+    argv = popen.calls[-1][0]
+    assert argv[-1] == B.url and seek(argv) == "10"
+    assert not p.finished
+
+
+def test_position_frozen_while_dead():
+    p, popen, clock, _ = make_archive(A, B)
+    p.start()
+    clock.t = 3000
+    die(popen)
+    p.check()
+    clock.t = 3000.5
+    assert p.position() == START + timedelta(seconds=3000)
+
+
+def test_relocate_error_retries_without_advancing():
+    p, popen, clock, locate = make_archive(A, NowPlayingError("down"), B)
+    p.start()
+    clock.t = 3000
+    die(popen)
+    p.check()
+    clock.t += player_mod.INITIAL_BACKOFF
+    p.check()  # lookup fails; no exception escapes
+    assert len(popen.calls) == 1
+    clock.t += 2 * player_mod.INITIAL_BACKOFF
+    p.check()
+    assert locate.calls[1] == locate.calls[2] == START + timedelta(seconds=3000)
+    assert popen.calls[-1][0][-1] == B.url
+
+
+def test_playing_on_after_relocate_advances_from_new_spawn():
+    p, popen, clock, _ = make_archive(A, B)
+    p.start()
+    clock.t = 3000
+    die(popen)
+    p.check()
+    clock.t = 3010
+    p.check()  # respawned at broadcast 3000 s
+    clock.t = 3110
+    assert p.position() == START + timedelta(seconds=3100)
+
+
+def test_finishes_at_end():
+    p, popen, clock, _ = make_archive(A)
+    p.start()
+    clock.t = (END - START).total_seconds() + 1
+    p.check()
+    assert p.finished
+    assert popen.procs[0].terminated
+    assert p.position() == END
+
+
+def test_relocate_none_finishes():
+    p, popen, clock, _ = make_archive(A, None)
+    p.start()
+    clock.t = 3000
+    die(popen)
+    p.check()
+    clock.t += player_mod.INITIAL_BACKOFF
+    p.check()
+    assert p.finished
+    assert len(popen.calls) == 1
+
+
+def test_archive_stop_kills_and_does_not_restart():
+    p, popen, clock, locate = make_archive(A, B)
+    p.start()
+    p.stop()
+    assert popen.procs[0].terminated
+    clock.t = 100
+    p.check()
+    assert len(popen.calls) == 1 and len(locate.calls) == 1
+    assert not p.finished
+
+
+def test_archive_set_volume_resumes_where_it_was():
+    p, popen, clock, _ = make_archive(A)
+    p.start()
+    clock.t = 100
+    p.set_volume(20)
+    argv = popen.calls[-1][0]
+    assert vol(argv) == "20" and argv[-1] == A.url and seek(argv) == "714"
+    assert popen.procs[0].terminated
