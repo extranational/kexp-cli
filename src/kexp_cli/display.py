@@ -21,17 +21,17 @@ def format_play(play: Play, tz: tzinfo | None = None) -> str:
     return f"{stamp}  {text}"
 
 
-def _title(program_name: str, host_names: tuple[str, ...]) -> str:
+def show_title(program_name: str, host_names: tuple[str, ...]) -> str:
     if host_names:
         return f"{program_name} with " + " & ".join(host_names)
     return program_name
 
 
 def format_show(show: Show) -> str:
-    return f"On air: {_title(show.program_name, show.host_names)}"
+    return f"On air: {show_title(show.program_name, show.host_names)}"
 
 
 def format_archive_show(show: ArchiveShow, tz: tzinfo | None = None) -> str:
     start, end = show.start.astimezone(tz), show.end.astimezone(tz)
     slot = f"{start:%a %Y-%m-%d  %H:%M}–{end:%H:%M}"
-    return f"{slot}  {_title(show.program_name, show.host_names)}"
+    return f"{slot}  {show_title(show.program_name, show.host_names)}"

@@ -274,3 +274,209 @@ def test_run_survives_unexpected_poll_error():
         out=out.append, sleep=lambda s: None, poll_every=1, max_ticks=2)
     assert out == [WARNING, "On air: The Afternoon Show with Larry", "14:54  James Brown – Get Up"]
     assert player.checks == 2
+
+
+# --- archive ------------------------------------------------------------------
+
+from kexp_cli.archive import ArchiveShow  # noqa: E402
+from kexp_cli.player import ArchiveUnavailable  # noqa: E402
+
+
+def archive_show(id, program, hosts, start_h, end_h, day=29):
+    return ArchiveShow(
+        id=id, program_name=program, host_names=hosts,
+        start=datetime(2026, 11, day, start_h, 0, tzinfo=PST),
+        end=datetime(2026, 11, day, end_h, 0, tzinfo=PST),
+    )
+
+
+ARCHIVE = [
+    archive_show(1, "Variety Mix", ("Kevin Cole",), 12, 15, day=28),
+    archive_show(2, "Variety Mix", ("Kevin Cole",), 15, 18),
+    archive_show(3, "Sunday Soul", ("Supreme La Rock",), 18, 21),
+]
+
+
+class FakeArchivePlayer(FakePlayer):
+    fail_start = False
+    finish = False
+
+    def start(self):
+        if self.fail_start:
+            raise ArchiveUnavailable("gone")
+        super().start()
+
+    def position(self):
+        return self.args[0]
+
+    @property
+    def finished(self):
+        return self.finish
+
+
+@pytest.fixture
+def archive_env(monkeypatch):
+    made = []
+
+    def factory(*args, **kwargs):
+        p = FakeArchivePlayer(*args, **kwargs)
+        made.append(p)
+        return p
+
+    monkeypatch.setattr(cli, "LOCAL_TZ", PST)
+    monkeypatch.setattr(cli, "list_archive", lambda now: ARCHIVE)
+    monkeypatch.setattr(cli, "find_ffplay", lambda: "ffplay")
+    monkeypatch.setattr(cli, "ArchivePlayer", factory)
+    return made
+
+
+def test_list_archives_prints_lines(archive_env, capsys):
+    assert main(["--list-archives"]) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "Sat 2026-11-28  12:00–15:00  Variety Mix with Kevin Cole",
+        "Sun 2026-11-29  15:00–18:00  Variety Mix with Kevin Cole",
+        "Sun 2026-11-29  18:00–21:00  Sunday Soul with Supreme La Rock",
+    ]
+
+
+def test_list_archives_filters(archive_env, capsys):
+    assert main(["--list-archives", "--show", "kevin", "--date", "2026-11-29"]) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "Sun 2026-11-29  15:00–18:00  Variety Mix with Kevin Cole",
+    ]
+
+
+def test_list_archives_none_match_exit_1(archive_env, capsys):
+    assert main(["--list-archives", "--show", "nobody"]) == 1
+    assert "No archived shows match." in capsys.readouterr().out
+
+
+def test_list_archives_api_down_exit_1(archive_env, monkeypatch, capsys):
+    def down(now):
+        raise NowPlayingError("timed out")
+
+    monkeypatch.setattr(cli, "list_archive", down)
+    assert main(["--list-archives"]) == 1
+    assert "kexp: can't reach KEXP (timed out)" in capsys.readouterr().err
+
+
+def test_list_archives_needs_no_ffplay(archive_env, monkeypatch):
+    def missing():
+        raise FfplayNotFound("nope")
+
+    monkeypatch.setattr(cli, "find_ffplay", missing)
+    assert main(["--list-archives"]) == 0
+
+
+def test_date_without_mode_errors():
+    with pytest.raises(SystemExit) as e:
+        parse_args(["--date", "2026-11-29"])
+    assert e.value.code == 2
+
+
+def test_show_without_mode_errors():
+    with pytest.raises(SystemExit) as e:
+        parse_args(["--show", "kevin"])
+    assert e.value.code == 2
+
+
+def test_bad_date_errors():
+    with pytest.raises(SystemExit) as e:
+        parse_args(["--list-archives", "--date", "29/11/2026"])
+    assert e.value.code == 2
+
+
+def test_modes_exclusive():
+    with pytest.raises(SystemExit) as e:
+        parse_args(["--list-archives", "--stream-archive"])
+    assert e.value.code == 2
+
+
+def test_stream_archive_many_matches_lists_and_exits_1(archive_env, capsys):
+    assert main(["--stream-archive", "--show", "kevin"]) == 1
+    out = capsys.readouterr().out.splitlines()
+    assert out == [
+        "2 shows match — add --date or --show to pick one:",
+        "Sat 2026-11-28  12:00–15:00  Variety Mix with Kevin Cole",
+        "Sun 2026-11-29  15:00–18:00  Variety Mix with Kevin Cole",
+    ]
+    assert archive_env == []
+
+
+def test_stream_archive_none_match_exit_1(archive_env, capsys):
+    assert main(["--stream-archive", "--show", "nobody"]) == 1
+    assert "No archived shows match." in capsys.readouterr().out
+    assert archive_env == []
+
+
+def test_stream_archive_plays_single_match(archive_env, monkeypatch, capsys):
+    seen = {}
+
+    def fake_run(player, tracker, out, until, **k):
+        seen["tracker"], seen["until"] = tracker, until
+        player.finish = True
+
+    monkeypatch.setattr(cli, "run", fake_run)
+    assert main(["--stream-archive", "--show", "la rock", "--volume", "30"]) == 0
+    p = archive_env[0]
+    assert p.args[:2] == (ARCHIVE[2].start, ARCHIVE[2].end)
+    assert p.kwargs["volume"] == 30 and p.kwargs["ffplay"] == "ffplay"
+    assert p.started and p.stopped
+    assert seen["until"]() is True
+    out = capsys.readouterr().out.splitlines()
+    assert out[0] == (
+        "Playing archive: Sunday Soul with Supreme La Rock, Sun Nov 29 18:00 "
+        "(EQ default) — Ctrl+C to stop"
+    )
+    assert out[-1] == "End of show."
+
+
+def test_stream_archive_ctrl_c_says_stopped(archive_env, monkeypatch, capsys):
+    def interrupted(*a, **k):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(cli, "run", interrupted)
+    assert main(["--stream-archive", "--show", "la rock"]) == 0
+    assert archive_env[0].stopped
+    assert capsys.readouterr().out.rstrip().endswith("Stopped.")
+
+
+def test_stream_archive_tracker_follows_position(archive_env, monkeypatch):
+    calls = []
+    monkeypatch.setattr(cli, "archive_play", lambda when, show_id: calls.append((when, show_id)))
+
+    def fake_run(player, tracker, out, until, **k):
+        tracker.poll()
+
+    monkeypatch.setattr(cli, "run", fake_run)
+    main(["--stream-archive", "--show", "la rock"])
+    assert calls == [(ARCHIVE[2].start, 3)]
+
+
+def test_stream_archive_aged_out(archive_env, monkeypatch, capsys):
+    monkeypatch.setattr(FakeArchivePlayer, "fail_start", True)
+    monkeypatch.setattr(cli, "run", lambda *a, **k: pytest.fail("should not run"))
+    assert main(["--stream-archive", "--show", "la rock"]) == 1
+    assert "That show is no longer in the archive." in capsys.readouterr().out
+    assert archive_env[0].stopped
+
+
+def test_stream_archive_ffplay_missing(archive_env, monkeypatch, capsys):
+    def missing():
+        raise FfplayNotFound("nope")
+
+    monkeypatch.setattr(cli, "find_ffplay", missing)
+    assert main(["--stream-archive", "--show", "la rock"]) == 1
+    assert "winget install ffmpeg" in capsys.readouterr().err
+
+
+def test_tracker_known_show_not_announced():
+    t = Tracker(get_play=Seq(play(show_id=10)), get_show=Seq(SHOW), tz=PST, show_id=10)
+    assert t.poll() == ["14:54  James Brown – Get Up"]
+
+
+def test_run_stops_when_until_true():
+    player = FakePlayer()
+    run(player, Tracker(get_play=Seq(None), get_show=Seq(SHOW)), out=lambda l: None,
+        sleep=lambda s: None, until=lambda: player.checks >= 3)
+    assert player.checks == 3
