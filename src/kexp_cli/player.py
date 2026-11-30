@@ -32,7 +32,7 @@ def find_ffplay() -> str:
 
 
 def build_command(ffplay: str, url: str, volume: int) -> list[str]:
-    return [ffplay, "-nodisp", "-loglevel", "error", "-volume", str(volume), url]
+    return [ffplay, "-nodisp", "-loglevel", "fatal", "-volume", str(volume), url]
 
 
 def _clamp(volume: int) -> int:

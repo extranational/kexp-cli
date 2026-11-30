@@ -61,7 +61,7 @@ def make(alive=True, volume=100):
 
 def test_build_command():
     assert build_command("ffplay", URL, 70) == [
-        "ffplay", "-nodisp", "-loglevel", "error", "-volume", "70", URL,
+        "ffplay", "-nodisp", "-loglevel", "fatal", "-volume", "70", URL,
     ]
 
 
