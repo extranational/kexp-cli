@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
-from kexp_cli.display import format_play, format_show
+from kexp_cli.archive import ArchiveShow
+from kexp_cli.display import format_archive_show, format_play, format_show
 from kexp_cli.nowplaying import Play, Show
 
 PST = timezone(timedelta(hours=-8))
@@ -72,3 +73,25 @@ def test_format_show_one_host():
 def test_format_show_no_hosts():
     s = Show(id=1, program_name="The Afternoon Show", host_names=())
     assert format_show(s) == "On air: The Afternoon Show"
+
+
+def archive_show(hosts=("Supreme La Rock",)):
+    return ArchiveShow(
+        id=2,
+        program_name="Sunday Soul",
+        host_names=hosts,
+        start=datetime(2026, 11, 29, 18, 0, 21, tzinfo=PST),
+        end=datetime(2026, 11, 29, 21, 1, 3, tzinfo=PST),
+    )
+
+
+def test_format_archive_show():
+    assert format_archive_show(archive_show(), tz=PST) == (
+        "Sun 2026-11-29  18:00–21:01  Sunday Soul with Supreme La Rock"
+    )
+
+
+def test_format_archive_show_no_hosts():
+    assert format_archive_show(archive_show(hosts=()), tz=PST) == (
+        "Sun 2026-11-29  18:00–21:01  Sunday Soul"
+    )
