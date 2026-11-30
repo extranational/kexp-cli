@@ -32,14 +32,19 @@ def find_ffplay() -> str:
     return path
 
 
-def build_command(ffplay: str, url: str, volume: int) -> list[str]:
+def build_command(
+    ffplay: str, url: str, volume: int, audio_filter: str | None = None
+) -> list[str]:
     # -autoexit: exit when the stream ends or errors, so check() can restart it.
     # -rw_timeout (microseconds): give up on a stalled connection instead of
     # blocking forever (ffmpeg's default is no timeout).
-    return [
+    argv = [
         ffplay, "-nodisp", "-autoexit", "-rw_timeout", str(RW_TIMEOUT_US),
-        "-loglevel", "fatal", "-volume", str(volume), url,
+        "-loglevel", "fatal", "-volume", str(volume),
     ]
+    if audio_filter:
+        argv += ["-af", audio_filter]
+    return argv + [url]
 
 
 def _clamp(volume: int) -> int:
@@ -54,12 +59,14 @@ class FfplayPlayer:
         url: str,
         volume: int = 100,
         ffplay: str | None = None,
+        audio_filter: str | None = None,
         popen: Callable[..., subprocess.Popen] = subprocess.Popen,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.url = url
         self._volume = _clamp(volume)
         self._ffplay = ffplay or "ffplay"
+        self._audio_filter = audio_filter
         self._popen = popen
         self._clock = clock
         self._proc = None
@@ -99,7 +106,7 @@ class FfplayPlayer:
 
     def _spawn(self) -> None:
         self._proc = self._popen(
-            build_command(self._ffplay, self.url, self._volume),
+            build_command(self._ffplay, self.url, self._volume, self._audio_filter),
             stdin=subprocess.DEVNULL,
         )
         self._started_at = self._clock()

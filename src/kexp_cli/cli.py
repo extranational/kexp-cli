@@ -9,6 +9,7 @@ from datetime import tzinfo
 from typing import Callable
 
 from kexp_cli.display import format_play, format_show
+from kexp_cli.eq import DEFAULT_PRESET, PRESETS, EqError, Gains, build_filter, parse_eq
 from kexp_cli.nowplaying import NowPlayingError, Play, Show, get_show, latest_play
 from kexp_cli.player import FfplayNotFound, FfplayPlayer, Player, find_ffplay
 
@@ -89,11 +90,26 @@ def _volume(value: str) -> int:
     return v
 
 
+def _eq(value: str) -> tuple[str, Gains]:
+    """(label, gains): the preset's name, or "custom" for a list of gains."""
+    try:
+        gains = parse_eq(value)
+    except EqError as e:
+        raise argparse.ArgumentTypeError(str(e))
+    name = value.strip().lower()
+    return (name if name in PRESETS else "custom", gains)
+
+
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p = argparse.ArgumentParser(prog="kexp", description="Play the KEXP live stream.")
     p.add_argument("--quality", choices=sorted(STREAMS), default="high",
                    help="high = 160 kbps, low = 64 kbps (default: high)")
     p.add_argument("--volume", type=_volume, default=100, help="0-100 (default: 100)")
+    p.add_argument(
+        "--eq", type=_eq, default=DEFAULT_PRESET, metavar="PRESET|GAINS",
+        help=f"equalizer preset ({', '.join(PRESETS)}), or 10 comma-separated "
+             f"gains in dB for 31 Hz to 16 kHz (default: {DEFAULT_PRESET})",
+    )
     return p.parse_args(argv)
 
 
@@ -123,8 +139,12 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
 
-    player = FfplayPlayer(STREAMS[args.quality], volume=args.volume, ffplay=ffplay)
-    _say(f"Playing KEXP ({args.quality}) — Ctrl+C to stop")
+    eq_label, eq_gains = args.eq
+    player = FfplayPlayer(
+        STREAMS[args.quality], volume=args.volume, ffplay=ffplay,
+        audio_filter=build_filter(eq_gains),
+    )
+    _say(f"Playing KEXP ({args.quality}, EQ {eq_label}) — Ctrl+C to stop")
     try:
         player.start()
         run(player, Tracker(), out=_say)

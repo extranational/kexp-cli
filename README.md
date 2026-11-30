@@ -33,9 +33,26 @@ The `kexp` command is then available in any terminal.
 kexp                     # 160 kbps AAC
 kexp --quality low       # 64 kbps AAC
 kexp --volume 40         # 0-100, default 100
+kexp --eq bass           # equalizer preset (see below)
+kexp --eq flat           # equalizer off
+kexp --eq 0,3,3,0,0,0,0,2,2,0   # your own gains in dB, -20 to 20
 ```
 
 Press Ctrl+C to stop.
+
+### Equalizer
+
+There are 10 bands, at 31, 62, 125, 250, 500 Hz and 1k, 2k, 4k, 8k, 16k Hz. The `default` preset is on unless you choose another one.
+
+| Preset    | 31 | 62 | 125 | 250 | 500 | 1k | 2k | 4k | 8k | 16k |
+|-----------|----|----|-----|-----|-----|----|----|----|----|-----|
+| `default` | 5  | 8  | 7   | 6   | 4   | 5  | 6  | 10 | 9  | 7   |
+| `flat`    | 0  | 0  | 0   | 0   | 0   | 0  | 0  | 0  | 0  | 0   |
+| `bass`    | 5  | 6  | 5   | 2   | 0   | 0  | 0  | 0  | 0  | 0   |
+| `vocal`   | 0  | 0  | 0   | -2  | 0   | 2  | 3  | 3  | 1  | 0   |
+| `treble`  | 0  | 0  | 0   | 0   | 0   | 0  | 1  | 2  | 4  | 4   |
+
+The stream is already near full volume, so boosting would distort it. To prevent that, the whole signal is first turned down by the curve's biggest boost, and then a limiter catches any peaks that are left. As a result, presets with large boosts play quieter overall than `flat`.
 
 ## Development
 

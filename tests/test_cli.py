@@ -6,6 +6,7 @@ import pytest
 
 from kexp_cli import cli
 from kexp_cli.cli import POLL_SECONDS, STREAMS, Tracker, main, parse_args, run
+from kexp_cli.eq import PRESETS, build_filter
 from kexp_cli.nowplaying import NowPlayingError, Play, Show
 from kexp_cli.player import FfplayNotFound
 
@@ -159,6 +160,22 @@ def test_parse_args_defaults():
     args = parse_args([])
     assert args.quality == "high"
     assert args.volume == 100
+    assert args.eq == ("default", PRESETS["default"])
+
+
+def test_parse_args_eq_preset():
+    assert parse_args(["--eq", "flat"]).eq == ("flat", PRESETS["flat"])
+
+
+def test_parse_args_eq_custom_gains():
+    args = parse_args(["--eq", "1,2,3,4,5,6,7,8,9,10"])
+    assert args.eq == ("custom", (1, 2, 3, 4, 5, 6, 7, 8, 9, 10))
+
+
+@pytest.mark.parametrize("bad", ["loud", "1,2,3"])
+def test_parse_args_bad_eq_exits(bad):
+    with pytest.raises(SystemExit):
+        parse_args(["--eq", bad])
 
 
 def test_parse_args_low_quality_and_volume():
@@ -213,7 +230,14 @@ def test_main_builds_player_from_args(monkeypatch, fake_env):
     assert p.args == (STREAMS["low"],)
     assert p.kwargs["volume"] == 30
     assert p.kwargs["ffplay"] == "ffplay"
+    assert p.kwargs["audio_filter"] == build_filter(PRESETS["default"])
     assert p.started and p.stopped
+
+
+def test_main_eq_flat_passes_no_filter(monkeypatch, fake_env):
+    monkeypatch.setattr(cli, "run", lambda *a, **k: None)
+    main(["--eq", "flat"])
+    assert fake_env[0].kwargs["audio_filter"] is None
 
 
 def test_main_ctrl_c_stops_player_and_returns_0(monkeypatch, fake_env, capsys):
@@ -224,7 +248,7 @@ def test_main_ctrl_c_stops_player_and_returns_0(monkeypatch, fake_env, capsys):
     assert main([]) == 0
     assert fake_env[0].stopped
     out = capsys.readouterr().out
-    assert "Playing KEXP (high) — Ctrl+C to stop" in out
+    assert "Playing KEXP (high, EQ default) — Ctrl+C to stop" in out
     assert out.rstrip().endswith("Stopped.")
 
 

@@ -70,6 +70,15 @@ def test_build_command():
     ]
 
 
+def test_build_command_with_audio_filter():
+    argv = build_command("ffplay", URL, 70, audio_filter="volume=-3dB")
+    assert argv[-3:] == ["-af", "volume=-3dB", URL]
+
+
+def test_build_command_without_filter_has_no_af():
+    assert "-af" not in build_command("ffplay", URL, 70, audio_filter=None)
+
+
 def test_command_exits_on_stream_end_and_stalls():
     # Without -autoexit ffplay sits silent forever after the stream drops, and
     # without a read timeout a half-open connection blocks forever, so the
@@ -196,6 +205,15 @@ def test_set_volume_restarts_with_new_volume():
     assert popen.procs[0].terminated
     argv = popen.calls[1][0]
     assert vol(argv) == "40"
+
+
+def test_restart_keeps_audio_filter():
+    popen, clock = FakePopen(), Clock()
+    p = FfplayPlayer(URL, ffplay="ffplay", audio_filter="volume=-3dB", popen=popen, clock=clock)
+    p.start()
+    p.set_volume(40)
+    for argv, _ in popen.calls:
+        assert argv[argv.index("-af") + 1] == "volume=-3dB"
 
 
 def test_set_volume_before_start_does_not_spawn():
