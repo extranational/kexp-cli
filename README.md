@@ -42,3 +42,7 @@ Press Ctrl+C to stop.
 ```
 uv run pytest
 ```
+
+## License
+
+MIT. See [LICENSE](LICENSE).
