@@ -128,3 +128,22 @@ def test_fetch_json_sends_user_agent_and_timeout(monkeypatch):
     monkeypatch.setattr(nowplaying.urllib.request, "urlopen", fake)
     assert fetch_json("https://example.invalid/") == {"ok": True}
     assert seen == {"ua": "kexp-cli", "timeout": 10}
+
+
+class _Truncated(io.BytesIO):
+    def read(self, *a):
+        import http.client
+        raise http.client.IncompleteRead(b"{\"res", 500)
+
+
+def test_fetch_json_wraps_truncated_response(monkeypatch):
+    # The connection dropping mid-response raises http.client.IncompleteRead,
+    # which is neither OSError nor ValueError.
+    monkeypatch.setattr(nowplaying.urllib.request, "urlopen", lambda *a, **k: _Truncated())
+    with pytest.raises(NowPlayingError):
+        fetch_json("https://api.kexp.org/v2/plays/?limit=1")
+
+
+def test_latest_play_results_not_a_list_raises():
+    with pytest.raises(NowPlayingError):
+        latest_play(fetch=lambda url: {"results": {"a": 1}})

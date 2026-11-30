@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import urllib.error
 import urllib.request
@@ -43,7 +44,7 @@ def fetch_json(url: str) -> dict:
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT_SECONDS) as resp:
             return json.loads(resp.read())
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
+    except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as e:
         raise NowPlayingError(str(e)) from e
 
 
@@ -75,10 +76,9 @@ def parse_show(d: dict) -> Show:
 
 def latest_play(fetch: Fetch = fetch_json) -> Play | None:
     data = fetch(f"{API_BASE}/plays/?limit=1")
-    try:
-        results = data["results"]
-    except (KeyError, TypeError) as e:
-        raise NowPlayingError(f"unexpected plays response: {e!r}") from e
+    results = data.get("results") if isinstance(data, dict) else None
+    if not isinstance(results, list):
+        raise NowPlayingError("unexpected plays response")
     if not results:
         return None
     return parse_play(results[0])

@@ -66,7 +66,7 @@ def run(
         if tick % poll_every == 0:
             try:
                 lines = tracker.poll()
-            except NowPlayingError:
+            except Exception:  # track info is never worth stopping the music
                 if not warned:
                     out(API_DOWN_WARNING)
                     warned = True

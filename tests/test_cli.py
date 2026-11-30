@@ -240,3 +240,13 @@ def test_main_reconfigures_stdout_errors_replace(monkeypatch, fake_env):
     assert main([]) == 0
     stream.flush()
     assert b"someshiit ??" in buf.getvalue()
+
+
+def test_run_survives_unexpected_poll_error():
+    # Metadata must never stop the music: any error from a poll is a warning.
+    out = []
+    player = FakePlayer()
+    run(player, Tracker(get_play=Seq(RuntimeError("weird"), play()), get_show=Seq(SHOW), tz=PST),
+        out=out.append, sleep=lambda s: None, poll_every=1, max_ticks=2)
+    assert out == [WARNING, "On air: The Afternoon Show with Larry", "14:54  James Brown – Get Up"]
+    assert player.checks == 2
