@@ -53,6 +53,10 @@ class Clock:
         return self.t
 
 
+def vol(argv):
+    return argv[argv.index("-volume") + 1]
+
+
 def make(alive=True, volume=100):
     popen, clock = FakePopen(alive=alive), Clock()
     p = FfplayPlayer(URL, volume=volume, ffplay="ffplay", popen=popen, clock=clock)
@@ -61,8 +65,18 @@ def make(alive=True, volume=100):
 
 def test_build_command():
     assert build_command("ffplay", URL, 70) == [
-        "ffplay", "-nodisp", "-loglevel", "fatal", "-volume", "70", URL,
+        "ffplay", "-nodisp", "-autoexit", "-rw_timeout", "15000000",
+        "-loglevel", "fatal", "-volume", "70", URL,
     ]
+
+
+def test_command_exits_on_stream_end_and_stalls():
+    # Without -autoexit ffplay sits silent forever after the stream drops, and
+    # without a read timeout a half-open connection blocks forever, so the
+    # restart logic would never run.
+    argv = build_command("ffplay", URL, 70)
+    assert "-autoexit" in argv
+    assert argv[argv.index("-rw_timeout") + 1] == "15000000"
 
 
 def test_start_uses_devnull_stdin():
@@ -76,7 +90,7 @@ def test_start_uses_devnull_stdin():
 def test_volume_is_clamped():
     p, popen, _ = make(volume=250)
     p.start()
-    assert popen.calls[0][0][5] == "100"
+    assert vol(popen.calls[0][0]) == "100"
 
 
 def test_stop_terminates_and_waits():
@@ -181,7 +195,7 @@ def test_set_volume_restarts_with_new_volume():
     p.set_volume(40)
     assert popen.procs[0].terminated
     argv = popen.calls[1][0]
-    assert argv[4:6] == ["-volume", "40"]
+    assert vol(argv) == "40"
 
 
 def test_set_volume_before_start_does_not_spawn():
@@ -189,7 +203,7 @@ def test_set_volume_before_start_does_not_spawn():
     p.set_volume(40)
     assert popen.calls == []
     p.start()
-    assert popen.calls[0][0][4:6] == ["-volume", "40"]
+    assert vol(popen.calls[0][0]) == "40"
 
 
 def test_find_ffplay_missing_raises(monkeypatch):

@@ -11,6 +11,7 @@ INITIAL_BACKOFF = 1.0
 MAX_BACKOFF = 30.0
 HEALTHY_SECONDS = 60.0
 STOP_TIMEOUT = 3.0
+RW_TIMEOUT_US = 15_000_000
 
 
 class Player(Protocol):
@@ -32,7 +33,13 @@ def find_ffplay() -> str:
 
 
 def build_command(ffplay: str, url: str, volume: int) -> list[str]:
-    return [ffplay, "-nodisp", "-loglevel", "fatal", "-volume", str(volume), url]
+    # -autoexit: exit when the stream ends or errors, so check() can restart it.
+    # -rw_timeout (microseconds): give up on a stalled connection instead of
+    # blocking forever (ffmpeg's default is no timeout).
+    return [
+        ffplay, "-nodisp", "-autoexit", "-rw_timeout", str(RW_TIMEOUT_US),
+        "-loglevel", "fatal", "-volume", str(volume), url,
+    ]
 
 
 def _clamp(volume: int) -> int:
