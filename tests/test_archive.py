@@ -103,3 +103,53 @@ def test_filter_date_and_text_combine():
 
 def test_filter_none_keeps_all():
     assert filter_shows(shows()) == shows()
+
+
+# --- stream_at --------------------------------------------------------------
+
+from kexp_cli.archive import StreamLocation, archive_play, stream_at  # noqa: E402
+from kexp_cli.nowplaying import Play  # noqa: E402
+
+
+def test_stream_at_parses():
+    fetch = FakeFetch({"sg-url": "https://x/a.mp3", "sg-url-next": None, "sg-offset": 614})
+    when = datetime(2026, 11, 29, 18, 0, 21, tzinfo=PST)
+    assert stream_at(when, fetch=fetch) == StreamLocation("https://x/a.mp3", 614.0)
+    (url,) = fetch.urls
+    assert url.startswith("https://api.kexp.org/get_streaming_url/?")
+    assert "bitrate=128" in url and "location=1" in url
+    assert "timestamp=" + quote("2026-11-29T18:00:21-08:00") in url
+
+
+def test_stream_at_outside_archive():
+    fetch = FakeFetch({"sg-url": None, "sg-url-next": None, "sg-offset": None})
+    assert stream_at(NOW, fetch=fetch) is None
+
+
+def test_stream_at_bad_response_raises():
+    with pytest.raises(NowPlayingError):
+        stream_at(NOW, fetch=FakeFetch({"sg-url": "u", "sg-offset": "x"}))
+    with pytest.raises(NowPlayingError):
+        stream_at(NOW, fetch=FakeFetch(["not", "a", "dict"]))
+
+
+# --- archive_play -----------------------------------------------------------
+
+def _play_response(show_id):
+    return {"results": [{
+        "id": 7, "play_type": "trackplay", "airdate": "2026-11-29T18:02:00-08:00",
+        "artist": "A", "song": "S", "album": None, "show": show_id,
+    }]}
+
+
+def test_archive_play_ignores_other_show():
+    assert archive_play(NOW, show_id=2, fetch=FakeFetch(_play_response(99))) is None
+
+
+def test_archive_play_returns_play_in_show():
+    play = archive_play(NOW, show_id=2, fetch=FakeFetch(_play_response(2)))
+    assert isinstance(play, Play) and play.id == 7
+
+
+def test_archive_play_none_when_no_plays():
+    assert archive_play(NOW, show_id=2, fetch=FakeFetch({"results": []})) is None

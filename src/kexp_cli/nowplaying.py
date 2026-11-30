@@ -9,6 +9,7 @@ import urllib.request
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Callable
+from urllib.parse import quote
 
 API_BASE = "https://api.kexp.org/v2"
 USER_AGENT = "kexp-cli"
@@ -37,6 +38,11 @@ class Show:
     id: int
     program_name: str
     host_names: tuple[str, ...]
+
+
+def iso(when: datetime) -> str:
+    """A timestamp ready for a query string."""
+    return quote(when.isoformat(timespec="seconds"))
 
 
 def fetch_json(url: str) -> dict:
@@ -75,7 +81,15 @@ def parse_show(d: dict) -> Show:
 
 
 def latest_play(fetch: Fetch = fetch_json) -> Play | None:
-    data = fetch(f"{API_BASE}/plays/?limit=1")
+    return _first_play(fetch(f"{API_BASE}/plays/?limit=1"))
+
+
+def play_at(when: datetime, fetch: Fetch = fetch_json) -> Play | None:
+    """The play on air at `when` (the latest one before it)."""
+    return _first_play(fetch(f"{API_BASE}/plays/?limit=1&airdate_before={iso(when)}"))
+
+
+def _first_play(data: dict) -> Play | None:
     results = data.get("results") if isinstance(data, dict) else None
     if not isinstance(results, list):
         raise NowPlayingError("unexpected plays response")

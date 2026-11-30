@@ -147,3 +147,32 @@ def test_fetch_json_wraps_truncated_response(monkeypatch):
 def test_latest_play_results_not_a_list_raises():
     with pytest.raises(NowPlayingError):
         latest_play(fetch=lambda url: {"results": {"a": 1}})
+
+
+def test_play_at_requests_airdate_before():
+    from datetime import datetime, timedelta, timezone
+    from urllib.parse import quote
+
+    from kexp_cli.nowplaying import play_at
+
+    when = datetime(2026, 11, 29, 19, 0, tzinfo=timezone(timedelta(hours=-8)))
+    urls = []
+
+    def fetch(url):
+        urls.append(url)
+        return load("plays.json")
+
+    play = play_at(when, fetch=fetch)
+    (url,) = urls
+    assert url.startswith("https://api.kexp.org/v2/plays/?")
+    assert "limit=1" in url
+    assert "airdate_before=" + quote("2026-11-29T19:00:00-08:00") in url
+    assert play.id == 3738623
+
+
+def test_play_at_empty_returns_none():
+    from datetime import datetime, timezone
+
+    from kexp_cli.nowplaying import play_at
+
+    assert play_at(datetime(2026, 11, 29, tzinfo=timezone.utc), fetch=lambda u: {"results": []}) is None

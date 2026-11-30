@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, tzinfo
-from urllib.parse import quote
 
-from kexp_cli.nowplaying import API_BASE, Fetch, NowPlayingError, fetch_json
+from kexp_cli.nowplaying import (
+    API_BASE, Fetch, NowPlayingError, Play, fetch_json, iso, play_at,
+)
 
 ARCHIVE_DAYS = 14
+STREAM_URL = "https://api.kexp.org/get_streaming_url/"
 
 
 @dataclass(frozen=True)
@@ -20,9 +22,10 @@ class ArchiveShow:
     end: datetime
 
 
-def iso(when: datetime) -> str:
-    """A timestamp ready for a query string."""
-    return quote(when.isoformat(timespec="seconds"))
+@dataclass(frozen=True)
+class StreamLocation:
+    url: str
+    offset: float  # seconds into the file
 
 
 def _parse(d: dict) -> tuple[int, str, tuple[str, ...], datetime]:
@@ -72,3 +75,25 @@ def filter_shows(
         return True
 
     return [s for s in shows if keep(s)]
+
+
+def stream_at(when: datetime, fetch: Fetch = fetch_json) -> StreamLocation | None:
+    """The archive file covering broadcast moment `when`, or None if it's
+    outside the archive."""
+    data = fetch(f"{STREAM_URL}?bitrate=128&timestamp={iso(when)}&location=1")
+    if not isinstance(data, dict):
+        raise NowPlayingError("unexpected stream response")
+    url = data.get("sg-url")
+    if not url:
+        return None
+    try:
+        return StreamLocation(str(url), float(data["sg-offset"]))
+    except (KeyError, TypeError, ValueError) as e:
+        raise NowPlayingError(f"unexpected stream data: {e!r}") from e
+
+
+def archive_play(when: datetime, show_id: int, fetch: Fetch = fetch_json) -> Play | None:
+    """The play at `when`, but only if it belongs to show `show_id` (at the very
+    start of a show the latest play is still the previous show's)."""
+    play = play_at(when, fetch=fetch)
+    return play if play is not None and play.show_id == show_id else None
