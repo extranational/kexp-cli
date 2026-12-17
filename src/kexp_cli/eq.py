@@ -19,7 +19,7 @@ Gains = tuple[float, ...]  # one gain in dB per band in BANDS_HZ
 
 DEFAULT_PRESET = "default"
 PRESETS: dict[str, Gains] = {
-    "default": (5, 8, 7, 6, 4, 5, 6, 10, 9, 7),
+    "default": (3, 4, 3, 2, 0, 0, 1, 2, 0, 0),
     "flat": (0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
     "bass": (5, 6, 5, 2, 0, 0, 0, 0, 0, 0),
     "vocal": (0, 0, 0, -2, 0, 2, 3, 3, 1, 0),
